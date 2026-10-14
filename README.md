@@ -11,7 +11,12 @@ Without a token the app displays a labeled preview catalog with typographic plac
 Install dependencies, then run `npm run dev`. Build with `npm run build`.
 
 ## Playback
-Episode selection currently displays a connection placeholder. A streaming provider's documentation and identifier mapping are required to implement playback. No playable sources are bundled.
+Episode selection loads sources from the configured Stremio addon and opens an HTML video player with HLS support. No media files are bundled.
 
 Windows development previews use Node for reliable outbound API connections. Production retains Cloudflare Workers.
+
+
+## Stremio addon
+Set STREMIO_ADDON_URL to your private HTTPS manifest URL in .env.local. Restart development after changing environment values. Episode selection resolves the TMDB series to an IMDb episode ID and requests addon sources server-side. Direct HTTP(S) video and HLS sources can play in the browser; torrents and sources needing custom headers are reported as unavailable. Cross-origin restrictions and codec support depend on the provider and browser. Watch progress is saved locally. Production needs both credentials configured as Sites runtime secrets.
+
 

@@ -36,10 +36,12 @@ export async function GET(request: NextRequest) {
         const url = new URL(stream.url);
         if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || (authToken && decodeURIComponent(url.href).includes(authToken))) return [];
         return [{ id: String(index), name: clean(stream.name || `Source ${index + 1}`), description: clean(stream.description || stream.title || ''), url: url.href }];
-      } catch { return []; }
+      } catch (error) { return []; }
     });
     return NextResponse.json({ sources, unsupportedCount: all.length - sources.length }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch {
+  } catch (error) {
+    if (process.env.NODE_ENV !== 'production') { const e = error as {name?:string;cause?:{code?:string}}; console.info('[streams] connection failure:',e.cause?.code || e.name || 'unknown'); }
     return NextResponse.json({ error: 'The streaming provider is unavailable or took too long to respond. Please retry.' }, { status: 502 });
   }
 }
+

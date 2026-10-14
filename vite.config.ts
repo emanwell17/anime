@@ -51,6 +51,8 @@ export default defineConfig(async ({ command }) => {
   // Wrangler snapshots its log path while the Cloudflare plugin is imported.
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
+  const nodePreview = command === "serve" && process.env.SITES_NODE_PREVIEW === "1";
+  if (nodePreview) { try { process.loadEnvFile(".env.local"); } catch {} }
   return {
     server: {
       ...(managedLinux
@@ -64,7 +66,7 @@ export default defineConfig(async ({ command }) => {
       vinext(),
       sites({ mockAuth: !managedLinux }),
       connectorPreview(),
-      cloudflare({
+      ...(!nodePreview ? [cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
         config: {
@@ -94,7 +96,8 @@ export default defineConfig(async ({ command }) => {
               ],
             }
           : {}),
-      }),
+      })] : []),
     ],
   };
 });
+

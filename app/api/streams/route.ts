@@ -4,6 +4,7 @@ import { rankSubtitles } from '../../../lib/subtitle-ranking';
 import { resolveAnimeEpisode, animeStreams } from '../../../lib/anivexa';
 import { signSubtitle } from '../../../lib/subtitle-proxy';
 import { subtitleLanguage, subtitleLabel } from '../../../lib/subtitle-language';
+import { signMedia } from '../../../lib/video-proxy';
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -29,12 +30,13 @@ export async function GET(request: NextRequest) {
         try {
           if (!track.url || /thumbnail|sprite/i.test(track.url)) return null;
           const language = subtitleLanguage(track.srclang || track.label || 'und');
-          return { id: `embedded-file:${candidate}`, language, label: `${subtitleLabel(language)} · Option ${candidate + 1}`, url: await signSubtitle(track.url) };
+          return { id: `embedded-file:${candidate}`, language, label: `${subtitleLabel(language)} · Option ${candidate + 1}`, url: await signSubtitle(track.url, { ...stream.headers, ...(stream.referer ? { referer: stream.referer } : {}) }) };
         } catch { return null; }
       }))).filter(track => track !== null);
       return {
         id: String(index), name: `Source ${index + 1}`, description: stream.quality?.match(/\b(?:2160p|1080p|720p|480p|360p|4k)\b/i)?.[0] || '',
-        format: stream.type === 'hls' ? 'hls' : 'direct', url: stream.url,
+        format: stream.type === 'hls' ? 'hls' : 'direct',
+        url: await signMedia(stream.url!, { ...stream.headers, ...(stream.referer ? { referer: stream.referer } : {}) }, stream.type === 'hls' ? 'playlist' : 'asset'),
         subtitles: external.length ? external.map((track, candidate) => ({ id: `subtitle:${candidate}`, language: track.language, url: track.url, label: `${subtitleLabel(track.language)} · Option ${candidate + 1}` })) : fallback,
       };
     }));

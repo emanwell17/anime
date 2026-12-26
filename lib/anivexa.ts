@@ -4,6 +4,31 @@ type Mapping = { anilist_id?: number; themoviedb_id?: { tv?: number }; season?: 
 type EpisodeMap = { episodes?: Record<string, { episode?: string; seasonNumber?: number; episodeNumber?: number; airDate?: string; airdate?: string }> };
 let mappingCache: { data: Mapping[]; expires: number } | undefined;
 let mappingPending: Promise<Mapping[]> | undefined;
+const episodeCache = new Map<number, { expires: number; data: Promise<EpisodeMap> }>();
+async function episodeMap(anilistId: number, fetcher: typeof fetch): Promise<EpisodeMap> {
+  const cached = episodeCache.get(anilistId);
+  if (fetcher === fetch && cached && cached.expires > Date.now()) return cached.data;
+  const load = async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetcher(`https://api.ani.zip/mappings?anilist_id=${anilistId}`, { signal: AbortSignal.timeout(10000) });
+        if (!response.ok) throw Error('Mapping lookup unavailable');
+        const data = await response.json() as EpisodeMap;
+        if (!data.episodes || typeof data.episodes !== 'object') throw Error('Invalid episode mapping');
+        // Keep only matching fields, not full episode descriptions and images.
+        return { episodes: Object.fromEntries(Object.entries(data.episodes).map(([number, value]) => [number, { episode: value.episode, seasonNumber: value.seasonNumber, episodeNumber: value.episodeNumber, airDate: value.airDate, airdate: value.airdate }])) };
+      } catch { if (attempt === 1) throw Error('Mapping lookup unavailable'); }
+    }
+    throw Error('Mapping lookup unavailable');
+  };
+  const data = load();
+  if (fetcher === fetch) {
+    if (episodeCache.size >= 24) episodeCache.delete(episodeCache.keys().next().value!);
+    episodeCache.set(anilistId, { expires: Date.now() + 15 * 60000, data });
+    data.catch(() => { if (episodeCache.get(anilistId)?.data === data) episodeCache.delete(anilistId); });
+  }
+  return data;
+}
 async function mappings(fetcher: typeof fetch) {
   if (fetcher !== fetch) return readMappings(fetcher);
   if (mappingCache && mappingCache.expires > Date.now()) return mappingCache.data;
@@ -20,11 +45,11 @@ async function readMappings(fetcher: typeof fetch): Promise<Mapping[]> {
 export async function resolveAnimeEpisode(seriesId: number, season: number, episode: number, airDate?: string, fetcher: typeof fetch = fetch) {
   const candidates = (await mappings(fetcher)).filter(entry => Number(entry.themoviedb_id?.tv) === seriesId && entry.season?.tmdb === season && Number.isSafeInteger(entry.anilist_id) && entry.anilist_id! > 0).slice(0, 12);
   if (!candidates.length) throw Error('This season has no verified anime ID mapping yet. Try another title.');
+  let loaded = 0;
   const resolved = await Promise.all(candidates.map(async entry => {
     try {
-      const response = await fetcher(`https://api.ani.zip/mappings?anilist_id=${entry.anilist_id}`, { signal: AbortSignal.timeout(10000) });
-      if (!response.ok) return [];
-      const data = await response.json() as EpisodeMap;
+      const data = await episodeMap(entry.anilist_id!, fetcher);
+      loaded++;
       return Object.entries(data.episodes || {}).flatMap(([key, value]) => {
         const number = Number(value.episode || key);
         if (!Number.isSafeInteger(number) || number < 1) return [];
@@ -35,6 +60,7 @@ export async function resolveAnimeEpisode(seriesId: number, season: number, epis
     } catch { return []; }
   }));
   const matches = resolved.flat().sort((a, b) => b.score - a.score);
+  if (!loaded) throw Error('Anime ID mapping is temporarily unavailable. Please retry.');
   const best = matches[0];
   if (!best || matches.some(item => item.score === best.score && (item.anilistId !== best.anilistId || item.episode !== best.episode))) throw Error('This episode could not be matched reliably. Please try another episode.');
   return best;
@@ -72,9 +98,9 @@ export async function animeStreams(anilistId: number, episode: number, fetcher: 
   const streams = results.flat();
   const seen = new Set<string>();
   const playable = streams.filter(stream => {
-    // Browser media requests cannot supply a provider's Referer/Origin/User-Agent.
-    // Do not advertise these as playable when video proxying is disabled.
-    if (!stream || stream.isActive === false || !['hls', 'mp4', 'direct'].includes(stream.type || '') || !stream.url || stream.referer || Object.keys(stream.headers || {}).some(header => header.toLowerCase() !== 'accept')) return false;
+    // The media proxy can forward provider playback headers; DASH and embeds
+    // still require a different player, and authorization is never forwarded.
+    if (!stream || stream.isActive === false || !['hls', 'mp4', 'direct'].includes(stream.type || '') || !stream.url || Object.keys(stream.headers || {}).some(header => !['accept', 'referer', 'origin', 'user-agent'].includes(header.toLowerCase()))) return false;
     try {
       const url = new URL(stream.url);
       if (url.protocol !== 'https:' || url.username || url.password || seen.has(url.href)) return false;

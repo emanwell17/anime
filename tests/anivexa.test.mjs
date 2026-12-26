@@ -29,6 +29,16 @@ test('refuses ambiguous installment matches and missing episode mappings', async
   await assert.rejects(resolveAnimeEpisode(50, 2, 1, undefined, mappingFetch({ 200: { episodes }, 201: { episodes } })), /matched reliably/);
   await assert.rejects(resolveAnimeEpisode(50, 1, 99, undefined, mappingFetch()), /matched reliably/);
 });
+test('retries a transient episode mapping failure and reports outages separately from mismatches', async () => {
+  let calls = 0;
+  const result = await resolveAnimeEpisode(50, 1, 1, '2020-01-01', async url => {
+    if (String(url).includes('githubusercontent')) return Response.json(mappings);
+    if (++calls === 1) return new Response(null, { status: 503 });
+    return Response.json({ episodes: { 1: { episode: '1', seasonNumber: 1, episodeNumber: 1, airDate: '2020-01-01' } } });
+  });
+  assert.equal(result.anilistId, 100); assert.equal(calls, 2);
+  await assert.rejects(resolveAnimeEpisode(50, 1, 1, undefined, async url => String(url).includes('githubusercontent') ? Response.json(mappings) : new Response(null, { status: 503 })), /temporarily unavailable/);
+});
 test('only accepts returned watch paths for the expected provider and anime', () => {
   const base = new URL('https://anivexa-api.pxxl.pro/');
   assert.equal(watchUrl(base, 'watch/anihq/100/sub/anihq-1', 'anihq', 100).origin, base.origin);
@@ -56,8 +66,8 @@ test('one provider failing does not hide working sources; unsafe and unsupported
         { type: 'hls', url: 'javascript:alert(1)' },
       ] });
     });
-    assert.equal(result.streams.length, 1);
-    assert.equal(result.unsupportedCount, 8);
+    assert.equal(result.streams.length, 4);
+    assert.equal(result.unsupportedCount, 5);
     assert.equal(calls.some(path => path.includes('manifest')), false);
   } finally { if (saved === undefined) delete process.env.ANIVEXA_PROVIDERS; else process.env.ANIVEXA_PROVIDERS = saved; }
 });

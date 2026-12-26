@@ -39,7 +39,7 @@ export async function resolveAnimeEpisode(seriesId: number, season: number, epis
   if (!best || matches.some(item => item.score === best.score && (item.anilistId !== best.anilistId || item.episode !== best.episode))) throw Error('This episode could not be matched reliably. Please try another episode.');
   return best;
 }
-type ApiStream = { url?: string; type?: string; server?: string; quality?: string; isActive?: boolean; priority?: number; headers?: Record<string, string>; subtitles?: { url?: string; label?: string; srclang?: string }[] };
+type ApiStream = { url?: string; type?: string; server?: string; quality?: string; isActive?: boolean; priority?: number; referer?: string; headers?: Record<string, string>; subtitles?: { url?: string; label?: string; srclang?: string }[] };
 type ProviderEpisodes = { episodes?: { sub?: { id?: string; number?: number }[] } };
 export function apiBase() {
   const url = new URL(process.env.ANIVEXA_API_BASE_URL || DEFAULT_API_BASE);
@@ -72,7 +72,9 @@ export async function animeStreams(anilistId: number, episode: number, fetcher: 
   const streams = results.flat();
   const seen = new Set<string>();
   const playable = streams.filter(stream => {
-    if (stream.isActive === false || !['hls', 'mp4', 'direct'].includes(stream.type || '') || !stream.url || Object.keys(stream.headers || {}).some(header => !['referer', 'origin', 'user-agent', 'accept'].includes(header.toLowerCase()))) return false;
+    // Browser media requests cannot supply a provider's Referer/Origin/User-Agent.
+    // Do not advertise these as playable when video proxying is disabled.
+    if (!stream || stream.isActive === false || !['hls', 'mp4', 'direct'].includes(stream.type || '') || !stream.url || stream.referer || Object.keys(stream.headers || {}).some(header => header.toLowerCase() !== 'accept')) return false;
     try {
       const url = new URL(stream.url);
       if (url.protocol !== 'https:' || url.username || url.password || seen.has(url.href)) return false;

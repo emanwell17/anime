@@ -50,11 +50,14 @@ test('one provider failing does not hide working sources; unsafe and unsupported
         { type: 'dash', url: 'https://video.example/a.mpd' },
         { type: 'embed', url: 'https://video.example/embed' },
         { type: 'hls', url: 'https://video.example/b.m3u8', headers: { Authorization: 'secret' } },
+        { type: 'hls', url: 'https://video.example/referer.m3u8', referer: 'https://required.example/' },
+        { type: 'hls', url: 'https://video.example/header.m3u8', headers: { Referer: 'https://required.example/' } },
+        { type: 'hls', url: 'https://video.example/origin.m3u8', headers: { Origin: 'https://required.example/' } },
         { type: 'hls', url: 'javascript:alert(1)' },
       ] });
     });
     assert.equal(result.streams.length, 1);
-    assert.equal(result.unsupportedCount, 5);
+    assert.equal(result.unsupportedCount, 8);
     assert.equal(calls.some(path => path.includes('manifest')), false);
   } finally { if (saved === undefined) delete process.env.ANIVEXA_PROVIDERS; else process.env.ANIVEXA_PROVIDERS = saved; }
 });

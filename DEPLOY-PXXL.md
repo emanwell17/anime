@@ -16,7 +16,7 @@ Configure server environment variables in Pxxl before deployment:
 
 The former `STREMIO_ADDON_URL` secret is no longer used and can be removed. The streaming API needs no authentication. TMDB remains the catalog provider. Playback uses season-aware TMDB-to-AniList mappings, then the API's episode and watch endpoints. Unknown or ambiguous episode mappings fail rather than play a different installment.
 
-Optional `ANIVEXA_PROVIDERS` is a comma-separated provider list. The default is `anihq,reanime,anikoto,animedunya,anipm`. DASH, embeds and sources requiring authorization headers are excluded. Referer-restricted streams may still fail in a browser. No video proxy is enabled.
+Optional `ANIVEXA_PROVIDERS` is a comma-separated provider list. The default is `anihq,reanime,anikoto,animedunya,anipm`. DASH, embeds and sources requiring Referer, Origin, User-Agent or authorization headers are excluded because direct browser playback cannot supply them. The player automatically tries untried sources after playback errors or a 20-second stall. No video proxy is enabled.
 
 Never commit `.env.local` or paste credentials into build commands. The server uses Pxxl's `PORT` environment variable (default 3000).
 

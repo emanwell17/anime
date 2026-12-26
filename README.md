@@ -1,31 +1,23 @@
 # Yoru anime catalog
 
-Responsive anime discovery, search, local watchlist, and season/episode details.
+Anime discovery, TMDB search, watchlist, season and episode details, and browser playback.
 
-## Private configuration
-Copy `.env.example` to `.env.local` and set `TMDB_READ_ACCESS_TOKEN` to your TMDB API key or the API Read Access Token from your TMDB API settings. Never commit `.env.local`. Hosted deployments need the same variable configured as a server environment variable.
+## Local setup
 
-Without a token the app displays a labeled preview catalog with typographic placeholder posters. Live requests run through `/api/catalog`; the token is never sent to the browser. Anime discovery uses Japanese-language animation as a practical filter, which may omit some anime.
+Copy `.env.example` to `.env.local`. Set `TMDB_READ_ACCESS_TOKEN` to your TMDB API key or read access token, and set `SUBTITLE_SIGNING_KEY` to a long random secret. Never commit this file.
 
-## Development
-Install dependencies, then run `npm run dev`. Build with `npm run build`.
+Install dependencies with `npm ci`, then run `npm run dev`. Local preview uses port 5173. `npm run build` and `npm start` run the production Next.js app. See [Pxxl deployment](DEPLOY-PXXL.md) for hosting settings.
 
-## Playback
-Episode selection loads sources from the configured Stremio addon and opens an HTML video player with HLS support. No media files are bundled.
+## Streaming API
 
-Windows development previews use Node for reliable outbound API connections. Production uses a Next.js Node.js server. See [Pxxl deployment](DEPLOY-PXXL.md).
+Playback uses `https://anivexa-api.pxxl.pro/`, optionally overridden with `ANIVEXA_API_BASE_URL`. No manifest or streaming API key is needed. The old `STREMIO_ADDON_URL` is unused and can be removed from hosting secrets.
 
+The TMDB catalog remains in place. The backend maps the selected TMDB season to an AniList installment using the public Fribb anime-list dataset, then confirms episode numbers against ani.zip mappings. Ambiguous or missing mappings produce an error instead of silently choosing another installment. The API's provider episode IDs are used for watch requests. Provider failures are isolated; playable HLS/MP4 sources have neutral source labels.
 
-## Stremio addon
-Set STREMIO_ADDON_URL to your private HTTPS manifest URL in .env.local. Restart development after changing environment values. Episode selection resolves the TMDB series to an IMDb episode ID and requests addon sources server-side. Direct HTTP(S) video and HLS sources can play in the browser; torrents and sources needing custom headers are reported as unavailable. Cross-origin restrictions and codec support depend on the provider and browser. Watch progress is saved locally. Production needs both credentials configured as server environment variables.
+Optional `ANIVEXA_PROVIDERS` selects a comma-separated list from the providers documented by the API. Defaults: `anihq,reanime,anikoto,animedunya,anipm`. Video plays directly: no video proxy is enabled. DASH, embeds, inactive sources and streams requiring authorization headers are excluded. Browser restrictions, required Referer headers and codecs may prevent some direct sources from playing.
 
+## Subtitles
 
+IMDb-mapped OpenSubtitles candidates remain the first choice, ranked using available release information. Provider subtitle files and HLS tracks are fallback options. External subtitle files pass through `/api/subtitles`, which validates trusted hosts and converts SRT to WebVTT. Encrypted links expire after two hours. `SUBTITLE_SIGNING_KEY` is required for this endpoint; additional trusted CDN domains can be configured with `SUBTITLE_ALLOWED_HOSTS`.
 
-
-Subtitle selection prioritizes IMDb-mapped OpenSubtitles candidates with embedded stream tracks as fallback, loading external files through the same-origin subtitle endpoint. English is selected when available; Off and language preferences are saved locally. Playback and subtitle downloads depend on the provider's browser support and CORS headers.
-
-
-## Subtitle backend
-The app serves provider subtitle files through /api/subtitles as WebVTT and converts SubRip timestamps. Subtitle links are encrypted and expire after two hours. Set SUBTITLE_SIGNING_KEY privately on the server. Default supported CDN domains are pengu.uk, broforgotsave.online, and rundowncdn.top; additional trusted domains can be listed in SUBTITLE_ALLOWED_HOSTS. Video sources remain direct provider URLs. No standalone proxy process is needed.
-
-
+The player remembers the subtitle language, saves watch progress locally, and supports subtitle timing adjustments from -10 to +10 seconds in 0.5-second steps.

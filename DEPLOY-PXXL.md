@@ -11,8 +11,12 @@ Import the GitHub repository as a Next.js / Node.js web service, with the reposi
 Configure server environment variables in Pxxl before deployment:
 
 - `TMDB_READ_ACCESS_TOKEN`: your TMDB credential
-- `STREMIO_ADDON_URL`: your private configured addon manifest URL
+- `ANIVEXA_API_BASE_URL`: `https://anivexa-api.pxxl.pro/` (optional; this is the default)
 - `SUBTITLE_SIGNING_KEY`: a long random secret; retain it across deployments
+
+The former `STREMIO_ADDON_URL` secret is no longer used and can be removed. The streaming API needs no authentication. TMDB remains the catalog provider. Playback uses season-aware TMDB-to-AniList mappings, then the API's episode and watch endpoints. Unknown or ambiguous episode mappings fail rather than play a different installment.
+
+Optional `ANIVEXA_PROVIDERS` is a comma-separated provider list. The default is `anihq,reanime,anikoto,animedunya,anipm`. DASH, embeds and sources requiring authorization headers are excluded. Referer-restricted streams may still fail in a browser. No video proxy is enabled.
 
 Never commit `.env.local` or paste credentials into build commands. The server uses Pxxl's `PORT` environment variable (default 3000).
 

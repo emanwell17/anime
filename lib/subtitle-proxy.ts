@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 
-const hosts = ['pengu.uk', 'broforgotsave.online', 'rundowncdn.top', 'strem.io'];
+const hosts = ['pengu.uk', 'broforgotsave.online', 'rundowncdn.top', 'strem.io', 'mysubsplay.com', 'anime-dunya.com', '23t3k20.top'];
 const permittedHeaders = new Set(['referer', 'origin', 'user-agent', 'accept']);
 type Claims = { url: string; headers: Record<string, string>; expires: number };
 let cachedSecret = '', cachedKey: Promise<CryptoKey> | undefined;

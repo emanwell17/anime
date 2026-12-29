@@ -58,3 +58,6 @@ next-env.d.ts
 
 !.env.example
 *.tsbuildinfo
+
+# Local editor/agent settings
+.claude/

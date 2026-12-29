@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { subtitleLanguage, subtitleLabel } from '../lib/subtitle-language';
 import { syncSubtitleCues } from '../lib/subtitle-sync';
-import { Play, Pause, RotateCcw, RotateCw, Volume2, VolumeX, Settings, Captions, Maximize, X, Check, RefreshCw, Minus, Plus } from 'lucide-react';
+import { Play, Pause, RotateCcw, RotateCw, Volume2, VolumeX, Settings, Captions, Maximize, Minimize, X, Check, RefreshCw, Minus, Plus } from 'lucide-react';
 
 type Subtitle = { id: string; label: string; language: string; url: string; trackIndex?: number };
 type Source = { id: string; name: string; description: string; url: string; format?: string; subtitles?: Subtitle[] };
@@ -11,6 +11,7 @@ export default function AnimePlayer({ seriesId, season, episode, title, seriesNa
   const params = new URLSearchParams({ seriesId: String(seriesId), season: String(season), episode: String(episode) });
   const [pending, setPending] = useState(params.toString());
     const [ended, setEnded] = useState(false);
+ const [isFullscreen, setIsFullscreen] = useState(false);
   const [sources, setSources] = useState<Source[]>([]), [source, setSource] = useState<Source | null>(null);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [playError, setPlayError] = useState(''), [unsupported, setUnsupported] = useState(0), [retry, setRetry] = useState(0);
   const video = useRef<HTMLVideoElement>(null), lastSave = useRef(0);
@@ -147,10 +148,42 @@ if (pending !== params.toString()) { setPending(params.toString()); setLoading(t
     try { localStorage.setItem(progressKey, String(element.ended ? 0 : element.currentTime)); } catch {}
   }
   useEffect(() => () => { if (hideTimer.current) clearTimeout(hideTimer.current); }, []);
+
+ // Keep the fullscreen icon in sync across standard, WebKit and iOS-native fullscreen.
+ useEffect(() => {
+  const sync = () => {
+   const doc = document as Document & { webkitFullscreenElement?: Element | null };
+   const element = video.current as (HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }) | null;
+   setIsFullscreen(!!(document.fullscreenElement || doc.webkitFullscreenElement || element?.webkitDisplayingFullscreen));
+  };
+  const element = video.current;
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+  element?.addEventListener('webkitbeginfullscreen', sync);
+  element?.addEventListener('webkitendfullscreen', sync);
+  return () => {
+   document.removeEventListener('fullscreenchange', sync);
+   document.removeEventListener('webkitfullscreenchange', sync);
+   element?.removeEventListener('webkitbeginfullscreen', sync);
+   element?.removeEventListener('webkitendfullscreen', sync);
+  };
+ }, []);
   function reveal() { setVisible(true); if (hideTimer.current) clearTimeout(hideTimer.current); hideTimer.current = setTimeout(() => setVisible(false), 3000); }
   function toggle() { const v = video.current; if (!v || !source) return; if (v.paused) v.play().catch(() => setPlayError('Playback could not start. Try another source in Settings.')); else v.pause(); reveal(); }
   function seek(value: number) { const v = video.current; if (!v || !Number.isFinite(v.duration)) return; v.currentTime = Math.max(0, Math.min(v.duration, value)); setTime(v.currentTime); reveal(); }
-  function fullscreen() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else surface.current?.requestFullscreen?.().catch(() => {}); }
+  function fullscreen() {
+  type Legacy = HTMLElement & { webkitRequestFullscreen?: () => void; webkitEnterFullscreen?: () => void };
+  const doc = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+  if (doc.webkitFullscreenElement) { doc.webkitExitFullscreen?.(); return; }
+  const target = surface.current as Legacy | null;
+  const element = video.current as Legacy | null;
+  // iPhone Safari has no element fullscreen: hand off to the native video player.
+  const nativeVideo = () => element?.webkitEnterFullscreen?.();
+  if (target?.requestFullscreen) target.requestFullscreen().catch(nativeVideo);
+  else if (target?.webkitRequestFullscreen) { try { target.webkitRequestFullscreen(); } catch { nativeVideo(); } }
+  else nativeVideo();
+ }
   function format(value: number) { if (!Number.isFinite(value)) return '00:00'; const sec = Math.floor(value); return (sec >= 3600 ? Math.floor(sec / 3600) + ':' : '') + String(Math.floor(sec / 60) % 60).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
   function subtitles(id: string) { setSubtitleId(id); try { localStorage.setItem('yoru-subtitle-language', availableSubtitles.find(s => s.id === id)?.language || 'off'); } catch {} }
   const showControls = visible || paused || !!panel || !!error || !!playError;
@@ -270,10 +303,14 @@ if (pending !== params.toString()) { setPending(params.toString()); setLoading(t
                     </span>
                   </button>
                 ))}
-                {!sources.length && <p className="cinema-panel-note">No servers are available for this episode yet.</p>}
+                {loading ? (
+                  <p className="cinema-panel-note cinema-panel-loading" role="status"><span className="cinema-spinner" aria-hidden="true" /> Finding episode sources…</p>
+                ) : !sources.length ? (
+                  <p className="cinema-panel-note">No servers are available for this episode yet.</p>
+                ) : null}
               </div>
               <button className="cinema-refresh" onClick={() => { setPlayError(''); setRetry(v => v + 1); }}><RefreshCw size={15} aria-hidden="true" /> Refresh servers</button>
-              <p className="cinema-panel-note">{sources.length > 1 ? 'If a server stalls, the player switches to the next one on its own.' : 'Choose another episode if this server does not load.'}</p>
+              {!loading && <p className="cinema-panel-note">{sources.length > 1 ? 'If a server stalls, the player switches to the next one on its own.' : 'Choose another episode if this server does not load.'}</p>}
               {unsupported > 0 && <p className="cinema-panel-note">Some servers are not supported in this browser.</p>}
             </>
           ) : (
@@ -387,8 +424,8 @@ if (pending !== params.toString()) { setPending(params.toString()); setLoading(t
             <button aria-label="Playback settings" aria-expanded={panel === 'settings'} className={panel === 'settings' ? 'is-active' : ''} onClick={() => setPanel(panel === 'settings' ? null : 'settings')}>
               <Settings aria-hidden="true" />
             </button>
-            <button aria-label="Toggle fullscreen" onClick={fullscreen}>
-              <Maximize aria-hidden="true" />
+            <button aria-label={isFullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'} aria-pressed={isFullscreen} onClick={fullscreen}>
+              {isFullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
             </button>
           </div>
         </div>

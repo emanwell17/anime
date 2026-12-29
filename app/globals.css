@@ -397,6 +397,8 @@ footer .brand b{font-size:18px}
 .cinema-panel .cinema-refresh{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:calc(100% - 8px);min-height:40px;margin:8px 4px 0;padding:0 16px;border-radius:10px;background:rgba(255,255,255,.1);border:0;font-size:13px;font-weight:500;color:#fff}
 .cinema-panel .cinema-refresh:hover{background:rgba(255,255,255,.18)}
 .cinema-panel .cinema-panel-note{margin:10px 8px 4px;font-size:12px;line-height:1.5;color:#aaa}
+.cinema-panel .cinema-panel-note.cinema-panel-loading{display:flex;align-items:center;gap:8px}
+.cinema-panel .cinema-panel-loading .cinema-spinner{width:14px;height:14px;border-width:2px;flex:none}
 .cinema-panel-error{margin:10px 4px 4px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.07)}
 .cinema-panel .cinema-panel-error p{margin:0;font-size:12px;line-height:1.5;color:#e5e5e5}
 .cinema-panel .cinema-panel-error .cinema-refresh{width:100%;margin:10px 0 0}
@@ -440,7 +442,7 @@ video::cue{font-family:var(--font),Roboto,sans-serif;font-size:clamp(15px,1.9vw,
 
 /* container-query tweaks for the embedded player */
 @container (max-width:760px){
-  .cinema-volume{display:none}
+  .cinema-volume-range{display:none}
   .cinema-player svg{width:20px;height:20px}
   .cinema-player .cinema-skip svg{width:24px;height:24px}
   .cinema-player .cinema-main{width:40px;height:40px;min-width:40px;min-height:40px}
@@ -455,6 +457,7 @@ video::cue{font-family:var(--font),Roboto,sans-serif;font-size:clamp(15px,1.9vw,
   .cinema-title{font-size:12.5px}
   .cinema-controls{padding:40px 8px 8px}
   .cinema-player button{min-width:38px;min-height:38px;padding:6px}
+  .cinema-transport,.cinema-options{gap:0}
   .cinema-time{font-size:10.5px;margin-left:4px}
   .cinema-bigplay{width:52px;height:52px}
   .cinema-bigplay svg{width:24px;height:24px}

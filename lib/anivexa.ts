@@ -173,7 +173,7 @@ export async function resolveAnimeEpisode(seriesId: number, season: number, epis
   // 1. The TMDB season maps straight to AniList entries.
   if (exact.length) {
     const direct = await matchEntries(exact.slice(0, 12), { season, episode, airDate }, fetcher);
-    if (!direct.loaded) throw Error('Anime ID mapping is currently unavailable. Please retry.');
+    if (!direct.loaded) throw Error('Anime ID mapping is temporarily unavailable. Please retry.');
     const match = unique(direct.items);
     if (match && typeof match === 'object') return match;
     // 1b. An installment explicitly offset to cover this episode (e.g. a later part merged into the TMDB season): match it by the episode's own air date.
@@ -288,7 +288,22 @@ export async function resolveAnimeEpisode(seriesId: number, season: number, epis
   }
   throw Error('This season has no verified anime ID mapping yet. Try another title.');
 }
-type ApiStream = { url?: string; type?: string; server?: string; provider?: string; quality?: string; isActive?: boolean; priority?: number; referer?: string; headers?: Record<string, string>; subtitles?: { url?: string; label?: string; srclang?: string }[] };
+type ApiStream = { url?: string; type?: string; server?: string; provider?: string; quality?: string; isActive?: boolean; priority?: number; referer?: string; headers?: Record<string, string>; key?: string; playlist_key?: string; embed?: string; playlistKey?: string; subtitles?: { url?: string; label?: string; srclang?: string }[] };
+// Reanime (FlixCloud) packs its playlists as base64 XOR'd with the stream key, and its playlists, segments and subtitles only answer requests that carry the embed origin as the referer.
+function normalizeStream(stream: ApiStream, provider: string): ApiStream {
+  if (!stream || typeof stream !== 'object') return stream;
+  const item: ApiStream = { ...stream, provider };
+  const playlistKey = stream.playlist_key || (provider === 'reanime' ? stream.key : '');
+  if (typeof playlistKey !== 'string' || !playlistKey) return item;
+  item.playlistKey = playlistKey;
+  if (!item.referer && !Object.keys(item.headers || {}).some(name => /^(?:referer|origin)$/i.test(name))) {
+    try {
+      const origin = new URL(stream.embed || '').origin;
+      if (origin.startsWith('https://')) item.referer = origin + '/';
+    } catch {}
+  }
+  return item;
+}
 type ProviderEpisodes = { episodes?: { sub?: { id?: string; number?: number }[] } };
 export function apiBase() {
   const url = new URL(process.env.ANIVEXA_API_BASE_URL || DEFAULT_API_BASE);
@@ -303,7 +318,7 @@ export function watchUrl(base: URL, path: string, provider: string, anilistId: n
 }
 export async function animeStreams(anilistId: number, episode: number, fetcher: typeof fetch = fetch) {
   const base = apiBase();
-  const known = ['anihq', 'reanime', 'anikoto', 'animegg', 'animenosub', 'anizone', 'pahenime', 'animesalt', 'kaa', 'animedunya', 'animeonsen', 'anipm', 'animeheaven', 'mmani'];
+  const known = ['anihq', 'reanime', 'anikoto', 'animegg', 'animenosub', 'anizone', 'pahenime', 'animesalt', 'kaa', 'animedunya', 'animeonsen', 'anipm', 'mmani'];
   const providers = (process.env.ANIVEXA_PROVIDERS || known.join(',')).split(',').map(p => p.trim()).filter((p, index, all) => known.includes(p) && all.indexOf(p) === index);
   const results = await Promise.all(providers.map(async provider => {
     try {
@@ -315,7 +330,7 @@ export async function animeStreams(anilistId: number, episode: number, fetcher: 
       const response = await fetcher(watchUrl(base, selected.id, provider, anilistId), { signal: AbortSignal.timeout(12000) });
       if (!response.ok) return [];
       const payload = await response.json() as { streams?: ApiStream[] };
-      return Array.isArray(payload.streams) ? payload.streams.slice(0, 12).map(stream => stream && typeof stream === 'object' ? { ...stream, provider } : stream) : [];
+      return Array.isArray(payload.streams) ? payload.streams.slice(0, 12).map(stream => normalizeStream(stream, provider)) : [];
     } catch { return []; }
   }));
   const streams = results.flat();

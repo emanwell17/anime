@@ -71,3 +71,24 @@ test('one provider failing does not hide working sources; unsafe and unsupported
     assert.equal(calls.some(path => path.includes('manifest')), false);
   } finally { if (saved === undefined) delete process.env.ANIVEXA_PROVIDERS; else process.env.ANIVEXA_PROVIDERS = saved; }
 });
+test('reanime streams carry the playlist key and embed referer for the media proxy', async () => {
+  const saved = process.env.ANIVEXA_PROVIDERS;
+  process.env.ANIVEXA_PROVIDERS = 'reanime';
+  const key = 'HbhOmTE4KCsVbxyn5c3z3NDePO0lvnbOD35n+MM1Fvg=';
+  try {
+    const result = await animeStreams(100, 1, async url => {
+      const path = new URL(url).pathname;
+      if (path.startsWith('/episodes/')) return Response.json({ reanime: { episodes: { sub: [{ number: 1, id: 'watch/reanime/100/sub/reanime-1' }] } } });
+      return Response.json({ streams: [
+        { type: 'hls', url: 'https://fetch11.flixcloud.cc/_v7/x/master.m3u8', server: 'H-SUB', key, playlist_key: key, embed: 'https://flixcloud.cc/e/abc?v=3' },
+        { type: 'hls', url: 'https://fetch11.flixcloud.cc/_v7/y/master.m3u8', server: 'NO-EMBED', key },
+      ] });
+    });
+    assert.equal(result.streams.length, 2);
+    assert.equal(result.streams[0].playlistKey, key);
+    assert.equal(result.streams[0].referer, 'https://flixcloud.cc/');
+    assert.equal(result.streams[0].headers, undefined);
+    assert.equal(result.streams[1].playlistKey, key);
+    assert.equal(result.streams[1].referer, undefined);
+  } finally { if (saved === undefined) delete process.env.ANIVEXA_PROVIDERS; else process.env.ANIVEXA_PROVIDERS = saved; }
+});

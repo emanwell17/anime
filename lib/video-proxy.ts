@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { createGunzip, createInflate, createBrotliDecompress } from 'node:zlib';
 
 type MediaKind = 'playlist' | 'asset' | 'auto';
-export type MediaClaims = { url: string; headers: Record<string, string>; kind: MediaKind; expires: number };
+export type MediaClaims = { url: string; headers: Record<string, string>; kind: MediaKind; expires: number; key?: string };
 export type MediaOpener = (url: URL, init: { method: 'GET' | 'HEAD'; headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
 const allowedHeaders = new Set(['referer', 'origin', 'user-agent', 'accept']);
 let secretCache = '', keyCache: Promise<CryptoKey> | undefined;
@@ -37,8 +37,9 @@ function sanitizeHeaders(headers: Record<string, string>) {
   }
   return clean;
 }
-export async function signMedia(url: string, headers: Record<string, string> = {}, kind: MediaKind = 'auto', expires = Date.now() + 6 * 60 * 60 * 1000) {
+export async function signMedia(url: string, headers: Record<string, string> = {}, kind: MediaKind = 'auto', expires = Date.now() + 6 * 60 * 60 * 1000, playlistKey = '') {
   const data: MediaClaims = { url: validateMediaUrl(url).href, headers: sanitizeHeaders(headers), kind, expires };
+  if (/^[A-Za-z0-9+/=]{16,512}$/.test(playlistKey)) data.key = playlistKey;
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(), new TextEncoder().encode(JSON.stringify(data)));
   return '/api/video?token=' + Buffer.from(iv).toString('base64url') + '.' + Buffer.from(encrypted).toString('base64url');
@@ -51,6 +52,7 @@ export async function verifyMedia(token: string): Promise<MediaClaims> {
   if (!Number.isFinite(data.expires) || data.expires <= Date.now() || !['playlist', 'asset', 'auto'].includes(data.kind)) throw Error('Video link expired');
   data.url = validateMediaUrl(data.url).href;
   data.headers = sanitizeHeaders(data.headers);
+  if (data.key !== undefined && (typeof data.key !== 'string' || !/^[A-Za-z0-9+/=]{16,512}$/.test(data.key))) throw Error('Invalid video link');
   return data;
 }
 
@@ -94,7 +96,16 @@ async function upstream(data: MediaClaims, init: Parameters<MediaOpener>[1], ope
   throw Error('Too many media redirects');
 }
 
+export function decodePlaylist(text: string, key: string) {
+  const mask = Buffer.from(key, 'base64');
+  if (!mask.length) throw Error('Invalid media playlist');
+  const packed = Buffer.from(text.replace(/\s+/g, ''), 'base64');
+  if (!packed.length) throw Error('Invalid media playlist');
+  for (let index = 0; index < packed.length; index++) packed[index] ^= mask[index % mask.length];
+  return new TextDecoder().decode(packed);
+}
 export async function rewritePlaylist(text: string, base: URL, claims: MediaClaims) {
+  if (claims.key && !text.replace(/^\uFEFF/, '').trimStart().startsWith('#EXTM3U')) text = decodePlaylist(text, claims.key);
   if (!text.replace(/^\uFEFF/, '').trimStart().startsWith('#EXTM3U')) throw Error('Invalid media playlist');
   const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
   const variables = new Map<string, string>();
@@ -111,7 +122,7 @@ export async function rewritePlaylist(text: string, base: URL, claims: MediaClai
     const expanded = uri.replace(/\{\$([^}]+)\}/g, (_match, name: string) => { const value = variables.get(name); if (value === undefined) throw Error('Unknown playlist variable'); return value; });
     const target = validateMediaUrl(new URL(expanded, base).href).href;
     const cacheKey = kind + ':' + target;
-    if (!signed.has(cacheKey)) signed.set(cacheKey, signMedia(target, claims.headers, kind, claims.expires));
+    if (!signed.has(cacheKey)) signed.set(cacheKey, signMedia(target, claims.headers, kind, claims.expires, kind === 'playlist' ? claims.key : ''));
     return signed.get(cacheKey)!;
   };
   const rewritten = await Promise.all(lines.map(async (line, index) => {

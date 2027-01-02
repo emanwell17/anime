@@ -48,6 +48,31 @@ test('rewrites variant, subtitle, key, initialization, low-latency and segment r
   await assert.rejects(rewritePlaylist('#EXTM3U\nhttps://127.0.0.1/private', new URL(videoUrl), claims));
 });
 
+test('decodes XOR-packed provider playlists with the signed key and carries the key only to child playlists', async () => {
+  const keyBytes = Buffer.alloc(32, 7);
+  const key = keyBytes.toString('base64');
+  const pack = text => { const bytes = Buffer.from(text); for (let index = 0; index < bytes.length; index++) bytes[index] ^= keyBytes[index % keyBytes.length]; return bytes.toString('base64'); };
+  const path = await signMedia(videoUrl, headers, 'playlist', undefined, key);
+  const claims = await claimsFromPath(path);
+  assert.equal(claims.key, key);
+  const master = pack('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\n720p/index.m3u8\n');
+  const body = await rewritePlaylist(master, new URL(videoUrl), claims);
+  assert.match(body, /^#EXTM3U/);
+  const [variant] = [...body.matchAll(/\/api\/video\?token=[A-Za-z0-9_.-]+/g)].map(match => match[0]);
+  const child = await claimsFromPath(variant);
+  assert.equal(child.kind, 'playlist');
+  assert.equal(child.key, key);
+  const media = pack('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n#EXTINF:6,\nseg-0.webp\n');
+  const mediaBody = await rewritePlaylist(media, new URL(child.url), child);
+  const [keyLink, segment] = [...mediaBody.matchAll(/\/api\/video\?token=[A-Za-z0-9_.-]+/g)].map(match => match[0]);
+  assert.equal((await claimsFromPath(keyLink)).key, undefined);
+  assert.equal((await claimsFromPath(segment)).key, undefined);
+  assert.equal((await claimsFromPath(segment)).url, 'https://video.example/root/720p/seg-0.webp');
+  await assert.rejects(rewritePlaylist(master, new URL(videoUrl), await claimsFromPath(await signMedia(videoUrl, headers, 'playlist'))));
+  const response = await proxyVideo(localRequest(path), async () => new Response(master, { headers: { 'Content-Type': 'application/vnd.apple.mpegurl' } }));
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /^#EXTM3U/);
+});
 test('uses the final redirect URL as playlist base and forwards only signed playback headers', async () => {
   const path = await signMedia(videoUrl, headers, 'playlist');
   let calls = 0;

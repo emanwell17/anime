@@ -6,7 +6,7 @@ import { signSubtitle } from '../../../lib/subtitle-proxy';
 import { subtitleLanguage, subtitleLabel } from '../../../lib/subtitle-language';
 import { signMedia } from '../../../lib/video-proxy';
 
-const PROVIDER_NAMES: Record<string, string> = { anihq: 'AniHQ', reanime: 'Reanime', anikoto: 'AniKoto', animegg: 'AnimeGG', animenosub: 'AnimeNoSub', anizone: 'AniZone', pahenime: 'PaheNime', animesalt: 'AnimeSalt', kaa: 'Kaa', animedunya: 'AnimeDunya', animeonsen: 'AnimeOnsen', anipm: 'AniPM', animeheaven: 'AnimeHeaven', mmani: 'MMani' };
+const PROVIDER_NAMES: Record<string, string> = { anihq: 'AniHQ', reanime: 'Reanime', anikoto: 'AniKoto', animegg: 'AnimeGG', animenosub: 'AnimeNoSub', anizone: 'AniZone', pahenime: 'PaheNime', animesalt: 'AnimeSalt', kaa: 'Kaa', animedunya: 'AnimeDunya', animeonsen: 'AnimeOnsen', anipm: 'AniPM', mmani: 'MMani' };
 function serverName(provider?: string, server?: string) {
  const label = (provider && PROVIDER_NAMES[provider]) || provider || 'Server';
  const extra = server?.trim();
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
       return {
         id: `${stream.provider || 'source'}:${index}`, name: serverName(stream.provider, stream.server), description: stream.quality?.match(/\b(?:2160p|1080p|720p|480p|360p|4k)\b/i)?.[0] || '',
         format: stream.type === 'hls' ? 'hls' : 'direct',
-        url: await signMedia(stream.url!, { ...stream.headers, ...(stream.referer ? { referer: stream.referer } : {}) }, stream.type === 'hls' ? 'playlist' : 'asset'),
+        url: await signMedia(stream.url!, { ...stream.headers, ...(stream.referer ? { referer: stream.referer } : {}) }, stream.type === 'hls' ? 'playlist' : 'asset', undefined, stream.playlistKey),
         subtitles: external.length ? external.map((track, candidate) => ({ id: `subtitle:${candidate}`, language: track.language, url: track.url, label: `${subtitleLabel(track.language)} · Option ${candidate + 1}` })) : fallback,
       };
     }));
